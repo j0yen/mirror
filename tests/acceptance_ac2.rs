@@ -11,12 +11,127 @@
 //! the panic stub with a real assertion that verifies the AC
 //! description above.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::doc_markdown)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::doc_markdown, clippy::print_stdout, clippy::print_stderr)]
+
+use std::io::Write;
+use std::process::Command;
+
+fn bin() -> std::path::PathBuf {
+    let mut p = std::env::current_exe().expect("test exe");
+    p.pop();
+    if p.ends_with("deps") {
+        p.pop();
+    }
+    p.join("mirror")
+}
+
+fn write_grader(dir: &std::path::Path, name: &str, body: &str) -> std::path::PathBuf {
+    let p = dir.join(name);
+    let mut f = std::fs::File::create(&p).expect("create grader");
+    f.write_all(body.as_bytes()).expect("write grader");
+    drop(f);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = std::fs::metadata(&p).unwrap().permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&p, perms).unwrap();
+    }
+    p
+}
 
 #[test]
 fn acceptance_ac2() {
-    // edit-agent: replace this stub with a real assertion. The
-    // panic keeps the test failing until you do, so the loop
-    // sees a real Stage 3 signal.
-    panic!("AC AC2 not yet implemented — see file header");
+    let td = tempfile::tempdir().expect("tempdir");
+    let sessions = td.path().join("sessions");
+    std::fs::create_dir_all(&sessions).expect("mkdir sessions");
+
+    // 1 OK event + 1 error event so we know grading runs on both.
+    let lines = vec![
+        r#"{"type":"tool","tool":"Bash","turn":1,"tool_input":{"command":"ls"},"result":{"status":"ok","exit":0}}"#.to_string(),
+        r#"{"type":"tool","tool":"Read","turn":2,"tool_input":{"path":"/no"},"result":{"status":"error","exit":1}}"#.to_string(),
+    ];
+    let sp = sessions.join("s.jsonl");
+    let mut f = std::fs::File::create(&sp).expect("create");
+    for l in &lines {
+        writeln!(f, "{l}").expect("write");
+    }
+    drop(f);
+
+    // Grader 1: emits valid JSON to stdout.
+    let grader_ok = write_grader(
+        td.path(),
+        "grader_ok.sh",
+        "#!/usr/bin/env bash\n\
+read -r line\n\
+echo '{\"verdict\":\"ok\",\"score\":8,\"alternative\":null,\"rationale\":\"fine\"}'\n",
+    );
+
+    let out = td.path().join("out");
+    let journal = td.path().join("journal-ok.md");
+    let week = mirror::week::iso_week_of(now_unix()).format();
+    let status = Command::new(bin())
+        .args([
+            "run",
+            "--week",
+            &week,
+            "--sessions-dir",
+            sessions.to_str().unwrap(),
+            "--out",
+            out.to_str().unwrap(),
+            "--out-md",
+            journal.to_str().unwrap(),
+            "--grader-cmd",
+            grader_ok.to_str().unwrap(),
+            "--seed",
+            "1",
+        ])
+        .status()
+        .expect("spawn");
+    assert!(status.success(), "mirror run with ok grader should succeed");
+    let body = std::fs::read_to_string(&journal).expect("read journal");
+    // Score 8 should appear in the journal (best/worst sections).
+    assert!(body.contains("score: 8"), "expected grade score in journal");
+
+    // Grader 2: emits malformed output.
+    let grader_bad = write_grader(
+        td.path(),
+        "grader_bad.sh",
+        "#!/usr/bin/env bash\nread -r line\necho 'not json at all'\n",
+    );
+    let journal2 = td.path().join("journal-bad.md");
+    let status2 = Command::new(bin())
+        .args([
+            "run",
+            "--week",
+            &week,
+            "--sessions-dir",
+            sessions.to_str().unwrap(),
+            "--out",
+            out.to_str().unwrap(),
+            "--out-md",
+            journal2.to_str().unwrap(),
+            "--grader-cmd",
+            grader_bad.to_str().unwrap(),
+            "--seed",
+            "1",
+        ])
+        .status()
+        .expect("spawn");
+    assert!(
+        status2.success(),
+        "malformed grader must not crash mirror run"
+    );
+    let body2 = std::fs::read_to_string(&journal2).expect("read journal2");
+    assert!(
+        body2.contains("grader_error"),
+        "expected grader_error verdict in journal when grader misbehaves"
+    );
+}
+
+fn now_unix() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| i64::try_from(d.as_secs()).unwrap_or(0))
+        .unwrap_or(0)
 }

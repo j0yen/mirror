@@ -11,12 +11,105 @@
 //! the panic stub with a real assertion that verifies the AC
 //! description above.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::doc_markdown)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::doc_markdown, clippy::print_stdout, clippy::print_stderr)]
+
+use std::io::Write;
+use std::process::Command;
+
+fn bin() -> std::path::PathBuf {
+    let mut p = std::env::current_exe().expect("test exe");
+    p.pop(); // /target/debug/deps
+    if p.ends_with("deps") {
+        p.pop();
+    }
+    p.join("mirror")
+}
+
+fn write_session(dir: &std::path::Path, name: &str, lines: &[&str]) -> std::path::PathBuf {
+    let p = dir.join(name);
+    let mut f = std::fs::File::create(&p).expect("create session file");
+    for l in lines {
+        writeln!(f, "{l}").expect("write line");
+    }
+    p
+}
 
 #[test]
 fn acceptance_ac1() {
-    // edit-agent: replace this stub with a real assertion. The
-    // panic keeps the test failing until you do, so the loop
-    // sees a real Stage 3 signal.
-    panic!("AC AC1 not yet implemented — see file header");
+    let td = tempfile::tempdir().expect("tempdir");
+    let sessions = td.path().join("sessions");
+    std::fs::create_dir_all(&sessions).expect("mkdir sessions");
+    // 12 OK tool calls + 3 error events. Expected: 3 errors (always
+    // sampled) + up to 10 random OK = up to 13 items, capped at 30.
+    let mut lines: Vec<String> = Vec::new();
+    for i in 0..12 {
+        lines.push(format!(
+            r#"{{"type":"tool","tool":"Bash","turn":{i},"tool_input":{{"command":"ls /tmp/{i}"}},"result":{{"status":"ok","exit":0}}}}"#
+        ));
+    }
+    for i in 12..15 {
+        lines.push(format!(
+            r#"{{"type":"tool","tool":"Read","turn":{i},"tool_input":{{"path":"/missing/{i}"}},"result":{{"status":"error","exit":1}}}}"#
+        ));
+    }
+    let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
+    write_session(&sessions, "sess-a.jsonl", &refs);
+
+    let out = td.path().join("out");
+    let week = mirror::week::iso_week_of(now_unix()).format();
+    let status = Command::new(bin())
+        .args([
+            "run",
+            "--week",
+            &week,
+            "--sessions-dir",
+            sessions.to_str().unwrap(),
+            "--out",
+            out.to_str().unwrap(),
+            "--out-md",
+            td.path().join("journal.md").to_str().unwrap(),
+            "--seed",
+            "7",
+        ])
+        .status()
+        .expect("spawn");
+    assert!(status.success(), "mirror run exited non-zero");
+
+    let manifest_path = out.join("sampling.json");
+    assert!(manifest_path.exists(), "sampling.json missing");
+    let raw = std::fs::read_to_string(&manifest_path).expect("read manifest");
+    let v = mirror::json::parse(&raw).expect("parse manifest");
+    assert_eq!(
+        v.get("schema").and_then(|s| s.as_str()),
+        Some("mirror.sampling.v1")
+    );
+    assert_eq!(v.get("week").and_then(|s| s.as_str()), Some(week.as_str()));
+    let items = match v.get("items") {
+        Some(mirror::json::Value::Array(a)) => a.clone(),
+        _ => panic!("items missing"),
+    };
+    assert!(items.len() >= 3, "expected error events at minimum");
+    assert!(items.len() <= 30, "expected sample_cap respected");
+    for it in &items {
+        for key in ["session_id", "turn_index", "tool", "args_digest", "result_status"] {
+            assert!(it.get(key).is_some(), "item missing field {key}");
+        }
+    }
+    // All 3 error events must be present in the sample.
+    let error_count = items
+        .iter()
+        .filter(|it| {
+            it.get("result_status")
+                .and_then(|s| s.as_str())
+                .is_some_and(|s| s.contains("error"))
+        })
+        .count();
+    assert_eq!(error_count, 3, "all error events should be sampled");
+}
+
+fn now_unix() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| i64::try_from(d.as_secs()).unwrap_or(0))
+        .unwrap_or(0)
 }

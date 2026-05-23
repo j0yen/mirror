@@ -52,7 +52,16 @@ codegen-units = 1
 strip = "debuginfo"
 panic = "abort"
 
+[[bin]]
+name = "mirror"
+path = "src/main.rs"
+
+[lib]
+name = "mirror"
+path = "src/lib.rs"
+
 [dependencies]
 
 [dev-dependencies]
 proptest = "1"
+tempfile = "3"

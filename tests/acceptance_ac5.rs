@@ -15,8 +15,44 @@
 
 #[test]
 fn acceptance_ac5() {
-    // edit-agent: replace this stub with a real assertion. The
-    // panic keeps the test failing until you do, so the loop
-    // sees a real Stage 3 signal.
-    panic!("AC AC5 not yet implemented — see file header");
+    let manifest = env!("CARGO_MANIFEST_DIR");
+    let src_root = std::path::PathBuf::from(manifest).join("src");
+    let mut offenders: Vec<String> = Vec::new();
+    walk(&src_root, &mut |path| {
+        let Some(ext) = path.extension().and_then(|e| e.to_str()) else { return };
+        if ext != "rs" {
+            return;
+        }
+        let content = match std::fs::read_to_string(path) {
+            Ok(c) => c,
+            Err(_) => return,
+        };
+        let needles = [
+            "recall write",
+            "MEMORY.md",
+            "/memory/",
+        ];
+        for n in &needles {
+            if content.contains(n) {
+                offenders.push(format!("{} contains forbidden token '{n}'", path.display()));
+            }
+        }
+    });
+    assert!(
+        offenders.is_empty(),
+        "AC5 violation:\n{}",
+        offenders.join("\n")
+    );
+}
+
+fn walk<F: FnMut(&std::path::Path)>(dir: &std::path::Path, visit: &mut F) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for entry in rd.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            walk(&path, visit);
+        } else {
+            visit(&path);
+        }
+    }
 }

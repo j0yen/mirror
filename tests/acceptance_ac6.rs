@@ -11,12 +11,56 @@
 //! the panic stub with a real assertion that verifies the AC
 //! description above.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::doc_markdown)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::doc_markdown, clippy::print_stdout, clippy::print_stderr)]
+
+use std::io::Write;
+use std::process::Command;
+
+fn bin() -> std::path::PathBuf {
+    let mut p = std::env::current_exe().expect("test exe");
+    p.pop();
+    if p.ends_with("deps") {
+        p.pop();
+    }
+    p.join("mirror")
+}
 
 #[test]
 fn acceptance_ac6() {
-    // edit-agent: replace this stub with a real assertion. The
-    // panic keeps the test failing until you do, so the loop
-    // sees a real Stage 3 signal.
-    panic!("AC AC6 not yet implemented — see file header");
+    let td = tempfile::tempdir().expect("tempdir");
+    let journal_dir = td.path().join("journal");
+    std::fs::create_dir_all(&journal_dir).expect("mkdir");
+
+    let week = "2026-W21";
+    let path = journal_dir.join(format!("{week}.md"));
+    let mut f = std::fs::File::create(&path).expect("create");
+    writeln!(f, "# Mirror — week of 2026-05-18 to 2026-05-24").expect("write");
+    writeln!(f, "## Mean scores by tool").expect("write");
+    drop(f);
+
+    let out = Command::new(bin())
+        .args([
+            "show",
+            "--week",
+            week,
+            "--journal-dir",
+            journal_dir.to_str().unwrap(),
+        ])
+        .output()
+        .expect("spawn");
+    assert!(out.status.success(), "show with existing journal should exit 0");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("# Mirror — week of"));
+
+    let out2 = Command::new(bin())
+        .args([
+            "show",
+            "--week",
+            "2099-W01",
+            "--journal-dir",
+            journal_dir.to_str().unwrap(),
+        ])
+        .output()
+        .expect("spawn");
+    assert_eq!(out2.status.code(), Some(2), "missing journal should exit 2");
 }

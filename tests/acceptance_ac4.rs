@@ -11,12 +11,70 @@
 //! the panic stub with a real assertion that verifies the AC
 //! description above.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::doc_markdown)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::doc_markdown, clippy::print_stdout, clippy::print_stderr)]
+
+use std::io::Write;
+use std::process::Command;
+
+fn bin() -> std::path::PathBuf {
+    let mut p = std::env::current_exe().expect("test exe");
+    p.pop();
+    if p.ends_with("deps") {
+        p.pop();
+    }
+    p.join("mirror")
+}
 
 #[test]
 fn acceptance_ac4() {
-    // edit-agent: replace this stub with a real assertion. The
-    // panic keeps the test failing until you do, so the loop
-    // sees a real Stage 3 signal.
-    panic!("AC AC4 not yet implemented — see file header");
+    let td = tempfile::tempdir().expect("tempdir");
+    let sessions = td.path().join("sessions");
+    std::fs::create_dir_all(&sessions).expect("mkdir sessions");
+    let mut lines: Vec<String> = Vec::new();
+    for i in 0..30 {
+        lines.push(format!(
+            r#"{{"type":"tool","tool":"Bash","turn":{i},"tool_input":{{"x":{i}}},"result":{{"status":"ok","exit":0}}}}"#
+        ));
+    }
+    let sp = sessions.join("s.jsonl");
+    let mut f = std::fs::File::create(&sp).expect("create");
+    for l in &lines {
+        writeln!(f, "{l}").expect("write");
+    }
+    drop(f);
+
+    let week = mirror::week::iso_week_of(now_unix()).format();
+    let out_a = td.path().join("out-a");
+    let out_b = td.path().join("out-b");
+
+    for out in [&out_a, &out_b] {
+        let status = Command::new(bin())
+            .args([
+                "run",
+                "--week",
+                &week,
+                "--sessions-dir",
+                sessions.to_str().unwrap(),
+                "--out",
+                out.to_str().unwrap(),
+                "--out-md",
+                td.path().join("j.md").to_str().unwrap(),
+                "--seed",
+                "12345",
+            ])
+            .status()
+            .expect("spawn");
+        assert!(status.success());
+    }
+
+    let a = std::fs::read(out_a.join("sampling.json")).expect("read a");
+    let b = std::fs::read(out_b.join("sampling.json")).expect("read b");
+    assert_eq!(a, b, "sampling.json must be byte-identical across seeded runs");
+}
+
+fn now_unix() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| i64::try_from(d.as_secs()).unwrap_or(0))
+        .unwrap_or(0)
 }

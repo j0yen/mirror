@@ -11,12 +11,76 @@
 //! the panic stub with a real assertion that verifies the AC
 //! description above.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::doc_markdown)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::doc_markdown, clippy::print_stdout, clippy::print_stderr)]
+
+use std::io::Write;
+use std::process::Command;
+
+fn bin() -> std::path::PathBuf {
+    let mut p = std::env::current_exe().expect("test exe");
+    p.pop();
+    if p.ends_with("deps") {
+        p.pop();
+    }
+    p.join("mirror")
+}
 
 #[test]
 fn acceptance_ac7() {
-    // edit-agent: replace this stub with a real assertion. The
-    // panic keeps the test failing until you do, so the loop
-    // sees a real Stage 3 signal.
-    panic!("AC AC7 not yet implemented — see file header");
+    let td = tempfile::tempdir().expect("tempdir");
+    let sessions = td.path().join("sessions");
+    std::fs::create_dir_all(&sessions).expect("mkdir sessions");
+    let sp = sessions.join("s.jsonl");
+    let mut f = std::fs::File::create(&sp).expect("create");
+    writeln!(
+        f,
+        r#"{{"type":"tool","tool":"Bash","turn":1,"tool_input":{{"x":1}},"result":{{"status":"ok","exit":0}}}}"#
+    )
+    .expect("write");
+    writeln!(
+        f,
+        r#"{{"type":"tool","tool":"Read","turn":2,"tool_input":{{"x":2}},"result":{{"status":"ok","exit":0}}}}"#
+    )
+    .expect("write");
+    drop(f);
+
+    let out = td.path().join("out");
+    let journal = td.path().join("journal.md");
+    let week = mirror::week::iso_week_of(now_unix()).format();
+    let result = Command::new(bin())
+        .env_remove("MIRROR_GRADER_CMD")
+        .args([
+            "run",
+            "--week",
+            &week,
+            "--sessions-dir",
+            sessions.to_str().unwrap(),
+            "--out",
+            out.to_str().unwrap(),
+            "--out-md",
+            journal.to_str().unwrap(),
+            "--seed",
+            "1",
+        ])
+        .output()
+        .expect("spawn");
+    assert!(
+        result.status.success(),
+        "mirror run with no grader should still succeed"
+    );
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        stderr.contains("no grader configured"),
+        "expected warning about missing grader"
+    );
+
+    let body = std::fs::read_to_string(&journal).expect("read journal");
+    assert!(body.contains("grader_error"), "journal should reflect null grades");
+}
+
+fn now_unix() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| i64::try_from(d.as_secs()).unwrap_or(0))
+        .unwrap_or(0)
 }
