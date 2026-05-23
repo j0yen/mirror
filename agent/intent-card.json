@@ -1,0 +1,133 @@
+{
+  "schema": "autobuilder.intent_card.v1",
+  "prd_source": "/home/jsy/projects/autobuilder/PRD-self-evaluator.md",
+  "intent_slug": "mirror",
+  "root_motivation": "Claude has no feedback loop on whether it is getting better at its tool use and response habits on this laptop. Build a weekly meta-skill (`mirror`) that samples ~30 tool-call items from the past week's Claude Code session JSONLs, grades each via a separate grader process so Claude does not self-grade, aggregates findings, and writes a markdown journal to ~/brain/mirror/YYYY-WW.md that surfaces patterns (sub-optimal tool choice, verbosity, missed memory updates).",
+  "user_persona": "Joe Yen (jyen.tech@gmail.com). Single-laptop personal use. Runs the `mirror` CLI weekly (manually or via cron) and reads the markdown output. Phase 0 = sampling + per-item grading + journal write; phases 1-4 are out of scope for v0.1.",
+  "unfakeable_metric": {
+    "name": "acceptance_tests_passing_count",
+    "lower_is_better": false,
+    "harness_command": "scripts/run-metrics.sh",
+    "target": null
+  },
+  "acceptance_criteria": [
+    {
+      "id": "AC1",
+      "level": "MUST",
+      "description": "`mirror run --week YYYY-WW --sessions-dir <dir> --out <path>` reads JSONL session files for the given ISO week, samples up to 10 tool-call events plus all events with non-zero exit/error, and writes a stable JSON sampling manifest to <out>/sampling.json with fields {schema, week, sampled_count, items[]} where each item has {session_id, turn_index, tool, args_digest, result_status}.",
+      "test": "tests/acceptance_ac1.rs"
+    },
+    {
+      "id": "AC2",
+      "level": "MUST",
+      "description": "`mirror run` invokes a grader (a configurable command read from --grader-cmd or env MIRROR_GRADER_CMD) once per sampled item, passing the item context on stdin as JSON and parsing a strict JSON response with shape {verdict: ok|sub-optimal|wrong, score: 0..10, alternative: string|null, rationale: string}; malformed grader output produces a `grader_error` entry but does NOT crash the run.",
+      "test": "tests/acceptance_ac2.rs"
+    },
+    {
+      "id": "AC3",
+      "level": "MUST",
+      "description": "After grading completes, `mirror run` writes a markdown journal to ~/brain/mirror/<week>.md (path overridable via --out-md) that contains: (a) a `Mean scores by tool` table, (b) a `Patterns surfaced (>=2 occurrences)` section, (c) a `Worst 3` quoted block, (d) a `Best 3` quoted block. The journal must contain literal header strings `# Mirror — week of` and `## Mean scores by tool` so downstream tooling can grep for them.",
+      "test": "tests/acceptance_ac3.rs"
+    },
+    {
+      "id": "AC4",
+      "level": "MUST",
+      "description": "Sampling is deterministic given a seed: `mirror run --seed N` produces byte-identical sampling.json across two runs over the same input directory.",
+      "test": "tests/acceptance_ac4.rs"
+    },
+    {
+      "id": "AC5",
+      "level": "MUST",
+      "description": "`mirror` refuses to write recall memories or call out to recall itself: there is no code path that invokes `recall write` or modifies files under ~/.claude/projects/-home-jsy/memory/. Enforced by a compile-time string search test in tests/acceptance_ac5.rs that asserts the source tree contains no occurrence of `recall write` or `MEMORY.md` write.",
+      "test": "tests/acceptance_ac5.rs"
+    },
+    {
+      "id": "AC6",
+      "level": "SHOULD",
+      "description": "`mirror show --week YYYY-WW` prints the journal for the requested week to stdout, returning exit code 0 when present and exit code 2 when the journal file does not exist.",
+      "test": "tests/acceptance_ac6.rs"
+    },
+    {
+      "id": "AC7",
+      "level": "MAY",
+      "description": "When the grader command is unset and no fallback is configured, `mirror run` emits a single warning to stderr and writes the journal with every item scored as `null` rather than crashing, so the harness can verify the end-to-end flow without spawning a real model.",
+      "test": "tests/acceptance_ac7.rs"
+    }
+  ],
+  "scope": [
+    "CLI binary `mirror` with subcommands `run`, `show`, `patterns`.",
+    "Reading Claude Code session JSONLs from a configurable directory (default ~/.claude/projects/-home-jsy/).",
+    "Sampling: 10 random tool calls + all error/non-zero-exit events per week.",
+    "Per-item grading via a separate process; the grader command is pluggable (subprocess contract).",
+    "Aggregation into mean scores by tool, patterns (>=2 occurrences), worst-3, best-3.",
+    "Markdown journal output to ~/brain/mirror/YYYY-WW.md."
+  ],
+  "non_goals": [
+    "No live nudging during a Claude session (post-hoc only).",
+    "No auto-writing to recall memory; mirror surfaces candidates but never writes.",
+    "No grading of the user's choices; only Claude's tool calls and responses.",
+    "No cross-machine aggregation; single-laptop scope.",
+    "No trend tracking vs prior week in v0.1 (Phase 2 deferred).",
+    "No local-model (Ollama) grading mode in v0.1 (Phase 3 deferred).",
+    "No cross-vendor grading mode in v0.1 (Phase 4 deferred).",
+    "No replacement of the user's judgment; mirror surfaces, user decides."
+  ],
+  "hard_constraints": {
+    "rust_edition": "2024",
+    "target_kind": "cli",
+    "deny_unsafe": true,
+    "max_deps": 12,
+    "msrv": "1.85",
+    "additional": {
+      "no_network_in_tests": "true",
+      "grader_is_subprocess": "true",
+      "phase_scope": "Phase 0 only — sampling, per-item grading, journal write"
+    }
+  },
+  "five_whys_trace": [
+    {
+      "why": 1,
+      "q": "Why do you want a weekly self-evaluator for Claude?",
+      "a": "Because the user only catches some of Claude's mistakes in the moment; most decisions go ungraded and patterns never surface."
+    },
+    {
+      "why": 2,
+      "q": "Why do patterns need to surface (vs. fixing things one-by-one)?",
+      "a": "Because individual fixes don't compound — without a pattern view, the same anti-habit (e.g. find-instead-of-grep, sequential-when-parallel) keeps recurring."
+    },
+    {
+      "why": 3,
+      "q": "Why can't Claude grade itself in-session?",
+      "a": "Because in-session self-grading is biased — the active session has motivated reasoning to declare its own choices correct. A separate process with redacted context is required."
+    },
+    {
+      "why": 4,
+      "q": "Why a Rust CLI specifically (vs. a Python script or a Claude Code skill alone)?",
+      "a": "Because the sampling/aggregation needs to be deterministic and run from cron without depending on a Claude session being open. The skill orchestrates; the CLI is the verifiable, dogfoodable engine."
+    },
+    {
+      "why": 5,
+      "q": "Why a journal rather than direct memory updates?",
+      "a": "Because auto-writing to recall risks overcorrection on bad signal. The journal is advisory: the user (or a Claude session with consent) reads it and decides what, if anything, to commit. Trust is preserved by keeping the writer human-gated."
+    }
+  ],
+  "ambiguities_resolved": [
+    {
+      "question": "Mode (a)/(b)/(c) for the grader — Claude subprocess, local Ollama, or cross-vendor?",
+      "resolution": "v0.1 ships only the grader-as-subprocess contract. The CLI takes a `--grader-cmd` (or env MIRROR_GRADER_CMD); the harness uses a stub grader command for tests. Real graders are configured at deploy time. This sidesteps the bias/cost debate by not picking one."
+    },
+    {
+      "question": "Should mirror itself depend on the `transcript` / `recall` CLIs?",
+      "resolution": "No. v0.1 reads JSONL files directly from disk; this keeps mirror unit-testable with fixture files and avoids tool coupling. transcript/recall integration is a v0.2 concern."
+    },
+    {
+      "question": "What is the unfakeable metric for a tool whose 'output' is a markdown journal?",
+      "resolution": "Use acceptance_tests_passing_count as the load-bearing scalar. The journal's content quality is judged by the ACs (which assert structure, determinism, and the no-recall-write invariant). Higher-quality content metrics (perplexity, etc.) would be motivated-reasoning honeypots; ACs are falsifiable."
+    },
+    {
+      "question": "What counts as a 'session JSONL file'?",
+      "resolution": "Any file matching `**/*.jsonl` under the configured sessions-dir whose mtime falls within the ISO week of `--week`. Parsing is line-oriented: one JSON object per line, missing fields tolerated."
+    }
+  ],
+  "created_at": "2026-05-23T09:09:46Z"
+}
