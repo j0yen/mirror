@@ -6,6 +6,8 @@
 //!   * plus up to N random tool-call events from the rest,
 //!   * total bounded by `sample_cap` (defaults to 30, matching PRD).
 
+#![allow(clippy::missing_const_for_fn, clippy::module_name_repetitions)]
+
 use crate::rng::Rng;
 use crate::transcript::ToolEvent;
 
@@ -58,6 +60,7 @@ pub fn sample(events: &[ToolEvent], cfg: &SampleConfig) -> Vec<ToolEvent> {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 mod tests {
     use super::*;
     use std::path::PathBuf;

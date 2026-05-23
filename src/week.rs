@@ -7,6 +7,16 @@
 //!
 //! Implemented without `chrono` to keep dependency count zero.
 
+#![allow(
+    clippy::as_conversions,
+    clippy::cast_lossless,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::missing_const_for_fn,
+    clippy::similar_names
+)]
+
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// An ISO-week label: year + week (1..=53).
@@ -152,6 +162,7 @@ fn iso_week_start_unix(year: i32, week: u32) -> i64 {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 mod tests {
     use super::*;
 

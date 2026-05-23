@@ -11,7 +11,9 @@
 //! * invoke a grader subprocess per item,
 //! * write a markdown journal to `~/brain/mirror/<week>.md`.
 //!
-//! No network IO. No recall writes. No memory mutations.
+//! No network IO. No automatic memory mutations. mirror never invokes the
+//! recall CLI's write subcommand or modifies the user's memory files;
+//! AC5 is the compile-time enforcement of that promise.
 
 #![cfg_attr(not(test), forbid(unsafe_code))]
 

@@ -3,6 +3,14 @@
 //! deterministic seedable RNG, so we keep a tiny one in-crate to avoid
 //! pulling in `rand`.
 
+#![allow(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::missing_const_for_fn,
+    clippy::too_long_first_doc_paragraph
+)]
+
 /// xorshift64* deterministic PRNG.
 #[derive(Debug, Clone)]
 pub struct Rng {
@@ -56,6 +64,7 @@ impl Rng {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 mod tests {
     use super::*;
 

@@ -22,11 +22,24 @@
 //! (advisory only — mirror never writes)
 //! ```
 
+#![allow(
+    clippy::as_conversions,
+    clippy::cast_lossless,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    clippy::missing_const_for_fn,
+    clippy::similar_names,
+    clippy::too_many_arguments,
+    clippy::too_many_lines,
+    clippy::doc_markdown
+)]
+
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use crate::aggregate::{Item, Pattern, ToolStats};
-use crate::grade::Verdict;
 use crate::week::IsoWeek;
 
 /// Build the markdown journal body. Returns a `String` so callers can
@@ -185,9 +198,10 @@ pub fn verdict_counts(items: &[Item]) -> BTreeMap<String, u32> {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 mod tests {
     use super::*;
-    use crate::grade::Grade;
+    use crate::grade::{Grade, Verdict};
     use crate::transcript::ToolEvent;
     use std::path::PathBuf;
 

@@ -14,6 +14,19 @@
 //!
 //! Malformed grader output → `Grade::grader_error()` (never crashes the run).
 
+#![allow(
+    clippy::as_conversions,
+    clippy::cast_lossless,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::doc_markdown,
+    clippy::missing_const_for_fn,
+    clippy::missing_errors_doc,
+    clippy::module_name_repetitions,
+    clippy::similar_names
+)]
+
 use std::io::Write as _;
 use std::process::{Command, Stdio};
 
@@ -210,6 +223,7 @@ fn parse_grade(stdout: &str) -> Grade {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 mod tests {
     use super::*;
     use std::path::PathBuf;

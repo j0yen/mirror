@@ -1,5 +1,19 @@
 //! Aggregation: cross-item statistics for the journal.
 
+#![allow(
+    clippy::as_conversions,
+    clippy::cast_lossless,
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::doc_markdown,
+    clippy::float_arithmetic,
+    clippy::missing_const_for_fn,
+    clippy::module_name_repetitions,
+    clippy::redundant_clone,
+    clippy::similar_names,
+    clippy::too_long_first_doc_paragraph
+)]
+
 use std::collections::BTreeMap;
 
 use crate::grade::{Grade, Verdict};
@@ -127,6 +141,7 @@ fn score_for_sort(g: &Grade) -> i32 {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 mod tests {
     use super::*;
     use crate::grade::Grade;

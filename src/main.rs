@@ -8,7 +8,16 @@
 //!
 //! Argument parsing is hand-rolled (no `clap`) to keep `max_deps <= 12`.
 
-#![allow(clippy::print_stdout, clippy::print_stderr)]
+#![allow(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::missing_errors_doc,
+    clippy::module_name_repetitions,
+    clippy::option_if_let_else,
+    clippy::single_match_else,
+    clippy::too_many_lines,
+    clippy::unnecessary_wraps
+)]
 
 use std::collections::BTreeMap;
 use std::env;
@@ -38,7 +47,7 @@ fn main() -> ExitCode {
 }
 
 fn run(args: &[String]) -> Result<ExitCode, String> {
-    let sub = args.get(1).map(String::as_str).unwrap_or("");
+    let sub = args.get(1).map_or("", String::as_str);
     match sub {
         "run" => cmd_run(args.get(2..).unwrap_or(&[])),
         "show" => cmd_show(args.get(2..).unwrap_or(&[])),

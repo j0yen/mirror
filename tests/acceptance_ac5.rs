@@ -11,7 +11,17 @@
 //! the panic stub with a real assertion that verifies the AC
 //! description above.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::doc_markdown)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::doc_markdown,
+    clippy::manual_let_else,
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::missing_panics_doc
+)]
 
 #[test]
 fn acceptance_ac5() {

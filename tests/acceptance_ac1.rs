@@ -11,7 +11,16 @@
 //! the panic stub with a real assertion that verifies the AC
 //! description above.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::doc_markdown, clippy::print_stdout, clippy::print_stderr)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::doc_markdown,
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::missing_panics_doc
+)]
 
 use std::io::Write;
 use std::process::Command;

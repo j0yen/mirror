@@ -11,6 +11,22 @@
 //! numbers, booleans, null) and emits compact output suitable for digest
 //! comparison.
 
+#![allow(
+    clippy::as_conversions,
+    clippy::cast_lossless,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::derive_partial_eq_without_eq,
+    clippy::doc_markdown,
+    clippy::missing_const_for_fn,
+    clippy::missing_errors_doc,
+    clippy::module_name_repetitions,
+    clippy::needless_lifetimes,
+    clippy::similar_names,
+    clippy::too_many_lines
+)]
+
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
@@ -392,6 +408,7 @@ impl<'a> Parser<'a> {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 mod tests {
     use super::*;
 

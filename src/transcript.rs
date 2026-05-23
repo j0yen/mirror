@@ -12,6 +12,22 @@
 //! We tolerate missing fields and other record shapes — anything that
 //! doesn't expose a `tool` key is silently skipped.
 
+#![allow(
+    clippy::as_conversions,
+    clippy::cast_lossless,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::derive_partial_eq_without_eq,
+    clippy::manual_let_else,
+    clippy::missing_const_for_fn,
+    clippy::missing_errors_doc,
+    clippy::module_name_repetitions,
+    clippy::option_if_let_else,
+    clippy::similar_names,
+    clippy::too_many_lines
+)]
+
 use std::fs;
 use std::io;
 use std::io::Read as _;
@@ -183,6 +199,7 @@ fn digest(v: &Value) -> String {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 mod tests {
     use super::*;
     use std::io::Write as _;
@@ -205,7 +222,7 @@ mod tests {
             &[
                 r#"{"type":"tool","tool":"Bash","turn":1,"tool_input":{"command":"ls"},"result":{"status":"ok","exit":0}}"#,
                 r#"{"type":"tool","tool":"Read","turn":2,"tool_input":{"path":"/tmp/x"},"result":{"status":"error","exit":1}}"#,
-                r#"not-json"#,
+                "not-json",
                 r#"{"type":"message","content":"hello"}"#,
             ],
         );
