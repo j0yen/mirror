@@ -2,6 +2,24 @@
 
 > Claude has no feedback loop on whether it is getting better at its tool use and response habits on this laptop.
 
+## Install
+
+### One-liner
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/j0yen/mirror/main/install.sh | bash
+```
+
+### Manual
+
+```sh
+git clone --depth 1 https://github.com/j0yen/mirror.git
+cd mirror
+./install.sh
+```
+
+Installs the `mirror` binary via `cargo install --path . --locked`. Requires `cargo` / `rustc 1.85+` and `git`. Built binary lands in `~/.cargo/bin/`.
+
 ## Why
 
 Claude has no feedback loop on whether it is getting better at its tool use and response habits on this laptop. Build a weekly meta-skill (`mirror`) that samples ~30 tool-call items from the past week's Claude Code session JSONLs, grades each via a separate grader process so Claude does not self-grade, aggregates findings, and writes a markdown journal to ~/brain/mirror/YYYY-WW.md that surfaces patterns (sub-optimal tool choice, verbosity, missed memory updates).
