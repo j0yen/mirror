@@ -1,16 +1,20 @@
 # mirror
 
-> Claude has no feedback loop on whether it is getting better at its tool use and response habits on this laptop.
+A weekly self-evaluator for Claude's tool use: it samples a week of tool calls from the Claude Code session logs, has a *separate* grader judge each one, and writes a Markdown journal of the patterns it finds.
+
+## Why it exists
+
+Working on one laptop day after day, Claude has no way to tell whether its tool-call habits are getting better or worse. Each session ends and the evidence scrolls away. The problem with closing that loop the obvious way — having the model grade itself — is that self-grading is exactly the judgment you can't trust the model to make about its own work.
+
+`mirror` separates the two roles. It samples the week's tool calls and hands each one to a grader process it does not control, then aggregates the verdicts into a journal you read. The thing being evaluated never scores itself, and by hard constraint it never writes back to memory — so an evaluation run can't quietly edit the record it's evaluating.
 
 ## Install
-
-### One-liner
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/j0yen/mirror/main/install.sh | bash
 ```
 
-### Manual
+Or from a clone:
 
 ```sh
 git clone --depth 1 https://github.com/j0yen/mirror.git
@@ -18,51 +22,42 @@ cd mirror
 ./install.sh
 ```
 
-Installs the `mirror` binary via `cargo install --path . --locked`. Requires `cargo` / `rustc 1.85+` and `git`. Built binary lands in `~/.cargo/bin/`.
+`install.sh` runs `cargo install --path . --locked`, putting the `mirror` binary in `~/.cargo/bin/`. Requires `cargo` / `rustc 1.85+` and `git`.
 
-## Why
-
-Claude has no feedback loop on whether it is getting better at its tool use and response habits on this laptop. Build a weekly meta-skill (`mirror`) that samples ~30 tool-call items from the past week's Claude Code session JSONLs, grades each via a separate grader process so Claude does not self-grade, aggregates findings, and writes a markdown journal to ~/brain/mirror/YYYY-WW.md that surfaces patterns (sub-optimal tool choice, verbosity, missed memory updates).
-
-## Build
+## Quickstart
 
 ```sh
-cargo build --release
+mirror run --week 2026-24 --grader-cmd 'my-grader' --seed 1
 ```
 
-Produces `target/release/mirror`. Symlink into `~/.local/bin/` if you want it on `$PATH`.
+This reads the JSONL session files for ISO week 2026-24 (default sessions dir `~/.claude/projects/-home-jsy`), samples up to ten tool-call events plus every event that errored, writes a `sampling.json` manifest, grades each sampled item, and writes a Markdown journal to `~/brain/mirror/2026-24.md`. It prints a one-line summary: how many items were sampled, how many patterns were flagged, and the journal path.
 
-## Usage
+Read a week's journal:
 
 ```sh
-mirror --help
+mirror show --week 2026-24
 ```
 
-## Audience
+The journal has three parts: mean scores by tool, patterns that recur at least twice, and the worst and best individual calls of the week.
 
-Joe Yen (jyen.tech@gmail.com). Single-laptop personal use. Runs the `mirror` CLI weekly (manually or via cron) and reads the markdown output. Phase 0 = sampling + per-item grading + journal write; phases 1-4 are out of scope for v0.1.
+## How it works
 
-## Acceptance criteria
+- **Sampling is deterministic.** `--seed N` makes two runs over the same input produce byte-identical `sampling.json`. The grading on top is only as deterministic as your grader, but the evidence selection isn't a source of noise.
+- **The grader is external.** Set it with `--grader-cmd` or `MIRROR_GRADER_CMD`. `mirror` invokes it once per sampled item, passing the item context as JSON on stdin and parsing a strict JSON verdict (`ok` / `sub-optimal` / `error`) back. With no grader configured, it still writes the journal, with null grades — so you get the sampling even before the grader exists.
+- **It cannot touch memory.** There is no code path that runs `recall write` or modifies files under the memory directory; a compile-time test enforces it.
 
-This project was scaffolded from a PRD via the `autobuilder` pipeline. The MUST-level acceptance criteria are:
+## Status
 
-- **AC1**: `mirror run --week YYYY-WW --sessions-dir <dir> --out <path>` reads JSONL session files for the given ISO week, samples up to 10 tool-call events plus all events with non-zero exit/error, and writes a stable JSON sampling manifest to <ou...
-- **AC2**: `mirror run` invokes a grader (a configurable command read from --grader-cmd or env MIRROR_GRADER_CMD) once per sampled item, passing the item context on stdin as JSON and parsing a strict JSON response with shape {verdict: ok|sub-optima...
-- **AC3**: After grading completes, `mirror run` writes a markdown journal to ~/brain/mirror/<week>.md (path overridable via --out-md) that contains: (a) a `Mean scores by tool` table, (b) a `Patterns surfaced (>=2 occurrences)` section, (c) a `Wor...
-- **AC4**: Sampling is deterministic given a seed: `mirror run --seed N` produces byte-identical sampling.json across two runs over the same input directory.
-- **AC5**: `mirror` refuses to write recall memories or call out to recall itself: there is no code path that invokes `recall write` or modifies files under ~/.claude/projects/-home-jsy/memory/. Enforced by a compile-time string search test in test...
+Phase 0: sampling, per-item grading, and journal write — each MUST-level acceptance criterion has a matching integration test. Cross-week pattern surfacing (`mirror patterns`) is Phase 1; in this version the subcommand acknowledges itself and exits 0 rather than pretending to do the work.
 
-Each AC has a matching integration test under `tests/acceptance_ac<n>.rs`.
+## Where it fits
+
+A personal-improvement loop alongside the `wintermute` agent tooling: `mirror` reads the same Claude Code session JSONLs other tools observe, but its job is retrospective judgment, not capture. It reads transcripts and writes a journal; it does not feed back into the agent's memory.
 
 ## Provenance
 
-Built via the [`autobuilder`](https://github.com/j0yen/autobuilder) pipeline (PRD intake -> intent-card -> scaffold -> iterate-and-prove). Originally consolidated as a subdir of the [`wintermute`](https://github.com/j0yen/wintermute) monorepo; this standalone repo is a fresh-init snapshot for easier consumption and distribution.
+Built via the [`autobuilder`](https://github.com/j0yen/autobuilder) pipeline — PRD intake to intent-card to scaffold to iterate-and-prove. Argument parsing is hand-rolled rather than using `clap`, to keep the dependency count low. Originally a subdirectory of the `wintermute` monorepo; this is a standalone snapshot.
 
 ## License
 
-Licensed under either of:
-
-- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
-- MIT license ([LICENSE-MIT](LICENSE-MIT))
-
-at your option.
+Apache-2.0 or MIT, at your option ([LICENSE-APACHE](LICENSE-APACHE), [LICENSE-MIT](LICENSE-MIT)).
